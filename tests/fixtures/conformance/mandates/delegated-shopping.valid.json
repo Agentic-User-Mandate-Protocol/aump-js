@@ -119,7 +119,7 @@
   },
   "evidence": {
     "retention": "hashes",
-    "events_required": ["cart_created", "checkout_presented", "ap2_intent_created", "approval_requested"],
+    "events_required": ["cart_created", "checkout_presented", "ap2_checkout_mandate_created", "approval_requested"],
     "transcript_hash_alg": "sha-256",
     "store_private_fields": false
   },

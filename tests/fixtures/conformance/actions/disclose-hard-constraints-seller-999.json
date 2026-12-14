@@ -1,0 +1,11 @@
+{
+  "type": "make_offer",
+  "summary": "Tell seller_999 the buyer's hard constraints.",
+  "counterparty": "seller_999",
+  "disclosures": [
+    {
+      "field": "preferences.hard_constraints",
+      "content": "The total must stay within budget."
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "spec_repository": "https://github.com/Agentic-User-Mandate-Protocol/spec",
-  "spec_commit": "d92e45181b9eefff45cdb7bc56add1a38e9cd65b",
+  "spec_commit": "a7b76c668d31b927b074e99f7aa3bd09e2c93495",
   "spec_version": "0.1.0",
-  "snapshot_date": "2026-04-25",
+  "snapshot_date": "2026-12-13",
   "included": [
     "schemas/mandate.schema.json",
     "schemas/profile.schema.json",
@@ -15,6 +15,8 @@
     "examples/profile.json",
     "examples/marketplace-buyer.json",
     "examples/marketplace-seller.json",
-    "examples/delegated-shopping.json"
+    "examples/delegated-shopping.json",
+    "examples/recurring-buyer.json",
+    "examples/ap2-shopping.json"
   ]
 }

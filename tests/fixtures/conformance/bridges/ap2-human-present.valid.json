@@ -1,0 +1,33 @@
+{
+  "aump": {
+    "mandate_id": "aump_mnd_shop_ap2_001",
+    "mandate_hash": "sha256-example",
+    "version": "0.1.0"
+  },
+  "ap2_version": "0.2",
+  "mandates": [
+    {
+      "vct": "mandate.checkout.1",
+      "checkout_jwt": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.example.signature",
+      "checkout_hash": "NivWhuqfzcvZNapvIEJ2-3tsdQLkiuIcye2g46WVgX8"
+    },
+    {
+      "vct": "mandate.payment.1",
+      "transaction_id": "NivWhuqfzcvZNapvIEJ2-3tsdQLkiuIcye2g46WVgX8",
+      "payee": {
+        "id": "merchant_1",
+        "name": "Demo Merchant",
+        "website": "https://demo-merchant.example"
+      },
+      "payment_amount": {
+        "amount": 14500,
+        "currency": "USD"
+      },
+      "payment_instrument": {
+        "id": "stub",
+        "type": "card",
+        "description": "Card ending 4242"
+      }
+    }
+  ]
+}

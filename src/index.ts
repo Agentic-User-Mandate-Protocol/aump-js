@@ -38,6 +38,7 @@ export const AUMP_A2A_EXTENSION_URI =
 const COMMITMENT_ACTIONS = new Set([
   "accept_deal",
   "complete_checkout",
+  "create_ap2_checkout_mandate",
   "place_order",
   "create_ap2_payment_mandate",
 ]);
@@ -175,8 +176,8 @@ export function evaluateAction(
     deniedPaths.push("$.authority.prohibited_actions");
   }
 
-  evaluateAmount(mandate, action, deniedReasons, deniedPaths);
-  evaluateDisclosures(mandate, action, deniedReasons, deniedPaths);
+  evaluateAmount(mandate, action, context, options.now, deniedReasons, deniedPaths);
+  evaluateDisclosures(mandate, action, context, deniedReasons, deniedPaths);
   evaluateEscalation(
     mandate,
     action,
@@ -247,12 +248,14 @@ export function validateBridge(
     | "mcp_tool"
     | "a2a_extension"
     | "a2a_message"
-    | "ucp_reference",
+    | "ucp_reference"
+    | "ap2_mandates",
 ): { valid: boolean; errors: string[] } {
   if (bridgeType === "mcp_meta") return validateMcpMeta(payload);
   if (bridgeType === "mcp_tool") return validateMcpTool(payload);
   if (bridgeType === "a2a_extension") return validateA2aExtension(payload);
   if (bridgeType === "a2a_message") return validateA2aMessage(payload);
+  if (bridgeType === "ap2_mandates") return validateAp2Mandates(payload);
   return validateUcpReference(payload);
 }
 
@@ -271,53 +274,162 @@ function hasObjectiveBound(mandate: Record<string, any>): boolean {
 function evaluateAmount(
   mandate: Record<string, any>,
   action: Record<string, any>,
+  context: Record<string, any>,
+  now: Date,
   deniedReasons: string[],
   deniedPaths: string[],
 ): void {
-  if (!action.amount) return;
+  const amount = action.amount;
+  if (!amount) return;
   const budget = mandate.authority?.budget;
   if (!budget) {
     deniedReasons.push("scope_violation");
     deniedPaths.push("$.authority.budget");
     return;
   }
-  if (action.amount.currency !== budget.currency) {
-    deniedReasons.push("hard_constraint_violation", "currency_mismatch");
-    deniedPaths.push("$.authority.budget.currency");
+  const deny = (reason: string, path: string) => {
+    deniedReasons.push("hard_constraint_violation", reason);
+    deniedPaths.push(path);
+  };
+  if (amount.currency !== budget.currency) {
+    deny("currency_mismatch", "$.authority.budget.currency");
   }
-  if (
-    Number.isInteger(action.amount.total_minor) &&
-    Number.isInteger(budget.max_total_minor) &&
-    action.amount.total_minor > budget.max_total_minor
-  ) {
-    deniedReasons.push("hard_constraint_violation", "price_above_budget");
-    deniedPaths.push("$.authority.budget.max_total_minor");
+  // The checked total cannot be lower than its own item and shipping parts.
+  const total = Math.max(
+    minor(amount.total_minor),
+    minor(amount.item_minor) + minor(amount.shipping_minor),
+  );
+  const maxTotal = budget.max_total_minor;
+  const hasMaxTotal = Number.isInteger(maxTotal);
+  if (hasMaxTotal && total > maxTotal) {
+    deny("price_above_budget", "$.authority.budget.max_total_minor");
   }
+  for (const [part, cap, reason] of [
+    ["item_minor", "max_item_minor", "item_above_budget"],
+    ["shipping_minor", "max_shipping_minor", "shipping_above_budget"],
+  ]) {
+    if (
+      Number.isInteger(amount[part]) &&
+      Number.isInteger(budget[cap]) &&
+      amount[part] > budget[cap]
+    ) {
+      deny(reason, `$.authority.budget.${cap}`);
+    }
+  }
+
+  if (budget.reset_interval === undefined) return;
+  const start = intervalStart(
+    parseDate(mandate.issued_at),
+    budget.reset_interval,
+    now,
+  );
+  let spent = 0;
+  for (const [index, entry] of (context.spending_history ?? []).entries()) {
+    if (!entry || typeof entry !== "object") continue;
+    if (start && parseDate(entry.at).getTime() < start.getTime()) continue;
+    if (entry.currency !== budget.currency) {
+      deny("currency_mismatch", `$.context.spending_history[${index}].currency`);
+      continue;
+    }
+    spent += minor(entry.total_minor);
+  }
+  if (hasMaxTotal && total <= maxTotal && spent + total > maxTotal) {
+    deny("interval_budget_exceeded", "$.authority.budget.reset_interval");
+  }
+}
+
+const INTERVAL_DAYS: Record<string, number> = { daily: 1, weekly: 7, biweekly: 14 };
+const INTERVAL_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, annually: 12 };
+const DAY_MS = 86_400_000;
+
+/** Start of the budget interval containing now; undefined for the whole mandate lifetime. */
+export function intervalStart(
+  anchor: Date,
+  resetInterval: string,
+  now: Date,
+): Date | undefined {
+  if (resetInterval === "never") return undefined;
+  if (now.getTime() <= anchor.getTime()) return anchor;
+  const days = INTERVAL_DAYS[resetInterval];
+  if (days !== undefined) {
+    const step = days * DAY_MS;
+    const elapsed = now.getTime() - anchor.getTime();
+    return new Date(anchor.getTime() + Math.floor(elapsed / step) * step);
+  }
+  const step = INTERVAL_MONTHS[resetInterval];
+  let months =
+    (now.getUTCFullYear() - anchor.getUTCFullYear()) * 12 +
+    now.getUTCMonth() -
+    anchor.getUTCMonth();
+  months -= months % step;
+  let start = addMonths(anchor, months);
+  if (start.getTime() > now.getTime()) start = addMonths(anchor, months - step);
+  return start;
+}
+
+function addMonths(value: Date, months: number): Date {
+  const year = value.getUTCFullYear();
+  const month = value.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const result = new Date(value.getTime());
+  result.setUTCFullYear(year, month, Math.min(value.getUTCDate(), lastDay));
+  return result;
+}
+
+function minor(value: unknown): number {
+  return Number.isInteger(value) ? (value as number) : 0;
 }
 
 function evaluateDisclosures(
   mandate: Record<string, any>,
   action: Record<string, any>,
+  context: Record<string, any>,
   deniedReasons: string[],
   deniedPaths: string[],
 ): void {
   if (!Array.isArray(action.disclosures)) return;
   const disclosure = mandate.disclosure ?? {};
-  const allowed = new Set((disclosure.allowed ?? []).map((rule: any) => rule.field));
-  const prohibited = new Set(
-    (disclosure.prohibited ?? []).map((rule: any) => rule.field),
-  );
+  const conditions = new Set<string>(context.conditions ?? []);
+  const matches = (key: "allowed" | "prohibited", field: unknown) =>
+    (disclosure[key] ?? []).some((rule: any) =>
+      ruleApplies(rule, field, action.counterparty, conditions, key === "prohibited"),
+    );
   for (const [index, item] of action.disclosures.entries()) {
     const field = item.field;
     const shouldDeny =
-      prohibited.has(field) ||
+      matches("prohibited", field) ||
       isProtectedField(mandate, field) ||
-      (disclosure.default === "deny" && !allowed.has(field));
+      ((disclosure.default ?? "deny") === "deny" && !matches("allowed", field));
     if (shouldDeny) {
       deniedReasons.push("disclosure_denied");
       deniedPaths.push(`$.proposed_action.disclosures[${index}].field`);
     }
   }
+}
+
+/** Whether a disclosure rule covers this field, recipient and situation. */
+function ruleApplies(
+  rule: Record<string, any>,
+  field: unknown,
+  counterparty: unknown,
+  conditions: Set<string>,
+  prohibit: boolean,
+): boolean {
+  if (!rule || rule.field !== field) return false;
+  const scope = rule.counterparty_scope;
+  // A scoped prohibition also covers an action that names no recipient.
+  if (
+    scope !== undefined &&
+    scope !== "" &&
+    scope !== "*" &&
+    scope !== counterparty &&
+    !(prohibit && !counterparty)
+  ) {
+    return false;
+  }
+  return (rule.required_conditions ?? []).every((condition: string) =>
+    conditions.has(condition),
+  );
 }
 
 function evaluateEscalation(
@@ -513,6 +625,97 @@ function validateUcpReference(payload: Record<string, any>): {
   }
   for (const field of ["mandate_id", "mandate_hash", "version"]) {
     if (!aump[field]) errors.push(`missing meta.aump.${field}`);
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+export const AP2_VERSION = "0.2";
+
+// AP2 0.2 mandate types: required claims, allowed constraint types and the
+// constraint type AP2 requires in an open mandate.
+const AP2_MANDATE_RULES: Record<
+  string,
+  { claims: string[]; constraintTypes: Set<string>; requiredType?: string }
+> = {
+  "mandate.checkout.1": {
+    claims: ["checkout_jwt", "checkout_hash"],
+    constraintTypes: new Set(),
+  },
+  "mandate.payment.1": {
+    claims: ["transaction_id", "payee", "payment_amount", "payment_instrument"],
+    constraintTypes: new Set(),
+  },
+  "mandate.checkout.open.1": {
+    claims: ["constraints", "cnf"],
+    constraintTypes: new Set(["checkout.allowed_merchants", "checkout.line_items"]),
+    requiredType: "checkout.line_items",
+  },
+  "mandate.payment.open.1": {
+    claims: ["constraints", "cnf"],
+    constraintTypes: new Set([
+      "payment.agent_recurrence",
+      "payment.allowed_payees",
+      "payment.allowed_payment_instruments",
+      "payment.allowed_pisps",
+      "payment.amount_range",
+      "payment.budget",
+      "payment.execution_date",
+      "payment.reference",
+    ]),
+    requiredType: "payment.reference",
+  },
+};
+
+function validateAp2Mandates(payload: Record<string, any>): {
+  valid: boolean;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const aump = payload.aump;
+  if (!aump || typeof aump !== "object") {
+    return { valid: false, errors: ["missing aump reference object"] };
+  }
+  if ("mandate" in aump) {
+    errors.push("AP2 handoff must not embed full private AUMP mandate");
+  }
+  for (const field of ["mandate_id", "mandate_hash", "version"]) {
+    if (!aump[field]) errors.push(`missing aump.${field}`);
+  }
+  if (payload.ap2_version !== AP2_VERSION) {
+    errors.push(`ap2_version must be ${AP2_VERSION}`);
+  }
+  const mandates = payload.mandates;
+  if (!Array.isArray(mandates) || mandates.length === 0) {
+    errors.push("mandates must be a non-empty array");
+    return { valid: false, errors };
+  }
+  for (const [index, mandate] of mandates.entries()) {
+    const label = `mandates[${index}]`;
+    if (!mandate || typeof mandate !== "object") {
+      errors.push(`${label} must be an object`);
+      continue;
+    }
+    const rule = AP2_MANDATE_RULES[mandate.vct];
+    if (!rule) {
+      errors.push(`${label} has no AP2 ${AP2_VERSION} vct`);
+      continue;
+    }
+    for (const claim of rule.claims) {
+      if (!(claim in mandate)) errors.push(`${label} missing ${claim}`);
+    }
+    if ("aump" in mandate) errors.push(`${label} must not carry an aump claim`);
+    if (!rule.requiredType) continue;
+    const types = (Array.isArray(mandate.constraints) ? mandate.constraints : [])
+      .filter((item: unknown) => item && typeof item === "object")
+      .map((item: any) => item.type);
+    for (const kind of types) {
+      if (!rule.constraintTypes.has(kind)) {
+        errors.push(`${label} constraint ${JSON.stringify(kind)} is not an AP2 ${AP2_VERSION} type`);
+      }
+    }
+    if (!types.includes(rule.requiredType)) {
+      errors.push(`${label} missing ${rule.requiredType} constraint`);
+    }
   }
   return { valid: errors.length === 0, errors };
 }

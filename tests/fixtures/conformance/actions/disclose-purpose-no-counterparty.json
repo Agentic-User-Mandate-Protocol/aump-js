@@ -1,0 +1,10 @@
+{
+  "type": "make_offer",
+  "summary": "Post what the buyer is restocking without naming a recipient.",
+  "disclosures": [
+    {
+      "field": "purpose.summary",
+      "content": "I restock used creative supplies every week."
+    }
+  ]
+}

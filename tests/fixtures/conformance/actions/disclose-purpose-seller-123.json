@@ -1,0 +1,11 @@
+{
+  "type": "make_offer",
+  "summary": "Tell seller_123 what the buyer is restocking.",
+  "counterparty": "seller_123",
+  "disclosures": [
+    {
+      "field": "purpose.summary",
+      "content": "I restock used creative supplies every week."
+    }
+  ]
+}

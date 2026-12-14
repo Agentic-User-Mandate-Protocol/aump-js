@@ -1,0 +1,19 @@
+{
+  "aump": {
+    "mandate_id": "aump_mnd_shop_ap2_001",
+    "mandate_hash": "sha256-example",
+    "version": "0.1.0"
+  },
+  "ap2_version": "0.2",
+  "mandates": [
+    {
+      "natural_language_description": "White running shoes under 150 USD.",
+      "merchants": [
+        "merchant_1"
+      ],
+      "requires_refundability": true,
+      "user_cart_confirmation_required": true,
+      "intent_expiry": "2026-05-02T15:00:00Z"
+    }
+  ]
+}
