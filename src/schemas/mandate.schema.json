@@ -130,7 +130,11 @@
         "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
         "max_total_minor": { "type": "integer", "minimum": 0 },
         "max_item_minor": { "type": "integer", "minimum": 0 },
-        "max_shipping_minor": { "type": "integer", "minimum": 0 }
+        "max_shipping_minor": { "type": "integer", "minimum": 0 },
+        "reset_interval": {
+          "type": "string",
+          "enum": ["never", "daily", "weekly", "biweekly", "monthly", "quarterly", "annually"]
+        }
       }
     },
     "preferences": {
@@ -227,7 +231,11 @@
       "properties": {
         "field": { "type": "string" },
         "condition": { "type": "string" },
-        "counterparty_scope": { "type": "string" }
+        "counterparty_scope": { "type": "string" },
+        "required_conditions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "escalation": {

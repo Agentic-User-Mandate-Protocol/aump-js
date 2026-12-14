@@ -25,7 +25,17 @@
         "proposed_action": { "$ref": "#/$defs/action" },
         "context": {
           "type": "object",
-          "additionalProperties": true
+          "additionalProperties": true,
+          "properties": {
+            "conditions": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "spending_history": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/spendingEntry" }
+            }
+          }
         }
       }
     },
@@ -68,6 +78,17 @@
         }
       }
     },
+    "spendingEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "currency", "total_minor"],
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "total_minor": { "type": "integer", "minimum": 0 },
+        "ref": { "type": "string" }
+      }
+    },
     "mandateRef": {
       "type": "object",
       "additionalProperties": false,
@@ -93,7 +114,9 @@
           "required": ["currency", "total_minor"],
           "properties": {
             "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
-            "total_minor": { "type": "integer", "minimum": 0 }
+            "total_minor": { "type": "integer", "minimum": 0 },
+            "item_minor": { "type": "integer", "minimum": 0 },
+            "shipping_minor": { "type": "integer", "minimum": 0 }
           }
         },
         "disclosures": {

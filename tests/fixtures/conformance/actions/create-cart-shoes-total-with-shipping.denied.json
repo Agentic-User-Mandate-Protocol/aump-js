@@ -1,0 +1,11 @@
+{
+  "type": "create_cart",
+  "summary": "Create a cart for 140 USD shoes with 15 USD shipping, stated total 155 USD.",
+  "counterparty": "merchant_456",
+  "amount": {
+    "currency": "USD",
+    "total_minor": 15500,
+    "item_minor": 14000,
+    "shipping_minor": 1500
+  }
+}

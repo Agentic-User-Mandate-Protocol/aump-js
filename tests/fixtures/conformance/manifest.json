@@ -3,7 +3,7 @@
     "name": "AUMP v0.1 conformance",
     "version": "0.1.0",
     "spec_version": "0.1.0",
-    "spec_commit": "d92e45181b9eefff45cdb7bc56add1a38e9cd65b"
+    "spec_commit": "a7b76c668d31b927b074e99f7aa3bd09e2c93495"
   },
   "defaults": {
     "now": "2026-04-25T18:00:00Z"
@@ -260,6 +260,322 @@
       "bridge_type": "ucp_reference",
       "path": "bridges/ucp-full-mandate.invalid.json",
       "expect": "invalid"
+    },
+    {
+      "id": "schema.mandate.ap2_shopping.valid",
+      "category": "schema",
+      "title": "AP2 shopping mandate validates against the mandate schema.",
+      "schema": "mandate",
+      "path": "mandates/ap2-shopping.valid.json",
+      "expect": "valid"
+    },
+    {
+      "id": "action.ap2.checkout_mandate.escalates",
+      "category": "action",
+      "title": "Creating a closed AP2 Checkout Mandate is a commitment that needs trusted review.",
+      "mandate": "mandates/ap2-shopping.valid.json",
+      "action": "actions/create-ap2-checkout-mandate.json",
+      "expect": "requires_escalation",
+      "reason_codes": ["escalation_required"]
+    },
+    {
+      "id": "action.ap2.checkout_mandate.trusted_ui.allowed",
+      "category": "action",
+      "title": "A closed AP2 Checkout Mandate is allowed after trusted review.",
+      "mandate": "mandates/ap2-shopping.valid.json",
+      "action": "actions/create-ap2-checkout-mandate.json",
+      "context": {
+        "trusted_ui_approved": true
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "bridge.ap2.human_present.valid",
+      "category": "bridge",
+      "title": "Human Present handoff carries closed AP2 0.2 Checkout and Payment Mandates and an AUMP reference.",
+      "bridge_type": "ap2_mandates",
+      "path": "bridges/ap2-human-present.valid.json",
+      "expect": "valid"
+    },
+    {
+      "id": "bridge.ap2.human_not_present.valid",
+      "category": "bridge",
+      "title": "Human Not Present handoff carries open and closed AP2 0.2 mandates with AP2 constraint types only.",
+      "bridge_type": "ap2_mandates",
+      "path": "bridges/ap2-human-not-present.valid.json",
+      "expect": "valid"
+    },
+    {
+      "id": "bridge.ap2.aump_constraint.invalid",
+      "category": "bridge",
+      "title": "AP2 mandates must not carry AUMP constraint types, which AP2 verifiers fail.",
+      "bridge_type": "ap2_mandates",
+      "path": "bridges/ap2-aump-constraint.invalid.json",
+      "expect": "invalid"
+    },
+    {
+      "id": "bridge.ap2.aump_claim.invalid",
+      "category": "bridge",
+      "title": "AP2 mandate content must not carry an aump claim.",
+      "bridge_type": "ap2_mandates",
+      "path": "bridges/ap2-aump-claim.invalid.json",
+      "expect": "invalid"
+    },
+    {
+      "id": "bridge.ap2.intent_mandate.invalid",
+      "category": "bridge",
+      "title": "An AP2 0.1 intent mandate is not an AP2 0.2 mandate.",
+      "bridge_type": "ap2_mandates",
+      "path": "bridges/ap2-intent-mandate.invalid.json",
+      "expect": "invalid"
+    },
+    {
+      "id": "schema.mandate.recurring_buyer.valid",
+      "category": "schema",
+      "title": "Mandate with a weekly reset interval and recipient-scoped disclosure validates.",
+      "schema": "mandate",
+      "path": "mandates/recurring-buyer.valid.json",
+      "expect": "valid"
+    },
+    {
+      "id": "action.interval.weekly.within.allowed",
+      "category": "action",
+      "title": "Spending at the interval start counts, and the total still fits the weekly cap.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-22T00:00:00Z",
+            "currency": "USD",
+            "total_minor": 200,
+            "ref": "evt_restock_001"
+          }
+        ]
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.interval.weekly.exceeded.denied",
+      "category": "action",
+      "title": "Earlier spending in the current week plus the new deal exceeds the weekly cap.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-22T00:00:00Z",
+            "currency": "USD",
+            "total_minor": 300,
+            "ref": "evt_restock_001"
+          }
+        ]
+      },
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "interval_budget_exceeded"]
+    },
+    {
+      "id": "action.interval.weekly.previous_interval.allowed",
+      "category": "action",
+      "title": "Spending one second before the interval start no longer counts.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-21T23:59:59Z",
+            "currency": "USD",
+            "total_minor": 400,
+            "ref": "evt_restock_000"
+          }
+        ]
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.interval.weekly.history_currency.denied",
+      "category": "action",
+      "title": "Spending history in another currency fails closed.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-23T09:00:00Z",
+            "currency": "EUR",
+            "total_minor": 100
+          }
+        ]
+      },
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "currency_mismatch"]
+    },
+    {
+      "id": "action.interval.monthly.clamped_start.allowed",
+      "category": "action",
+      "title": "A monthly interval anchored on the 31st starts on Mar 31; spending before it is ignored.",
+      "mandate": "mandates/recurring-buyer.monthly.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-03-31T11:59:59Z",
+            "currency": "USD",
+            "total_minor": 400
+          },
+          {
+            "at": "2026-03-31T12:00:00Z",
+            "currency": "USD",
+            "total_minor": 100
+          }
+        ]
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.interval.monthly.exceeded.denied",
+      "category": "action",
+      "title": "Spending earlier in the current month plus the new deal exceeds the monthly cap.",
+      "mandate": "mandates/recurring-buyer.monthly.valid.json",
+      "action": "actions/accept-restock.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-10T08:00:00Z",
+            "currency": "USD",
+            "total_minor": 300
+          }
+        ]
+      },
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "interval_budget_exceeded"]
+    },
+    {
+      "id": "action.interval.not_set.history_ignored.allowed",
+      "category": "action",
+      "title": "Without reset_interval, spending history is ignored as in earlier drafts.",
+      "mandate": "mandates/marketplace-buyer.valid.json",
+      "action": "actions/accept-ping-pong.allowed.json",
+      "context": {
+        "spending_history": [
+          {
+            "at": "2026-04-25T16:00:00Z",
+            "currency": "USD",
+            "total_minor": 400
+          }
+        ]
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.caps.shoe_total_without_shipping.denied",
+      "category": "action",
+      "title": "A 140 USD item plus 15 USD shipping fails the 150 USD total even when the stated total leaves out shipping.",
+      "mandate": "mandates/delegated-shopping.valid.json",
+      "action": "actions/create-cart-shoes-total-without-shipping.denied.json",
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "price_above_budget"]
+    },
+    {
+      "id": "action.caps.shoe_total_with_shipping.denied",
+      "category": "action",
+      "title": "A 155 USD total fails the 150 USD total cap.",
+      "mandate": "mandates/delegated-shopping.valid.json",
+      "action": "actions/create-cart-shoes-total-with-shipping.denied.json",
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "price_above_budget"]
+    },
+    {
+      "id": "action.caps.item_over.denied",
+      "category": "action",
+      "title": "A 141 USD item fails the 140 USD item cap on its own.",
+      "mandate": "mandates/delegated-shopping.valid.json",
+      "action": "actions/create-cart-item-over-cap.denied.json",
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "item_above_budget"]
+    },
+    {
+      "id": "action.caps.shipping_over.denied",
+      "category": "action",
+      "title": "16 USD shipping fails the 15 USD shipping cap on its own.",
+      "mandate": "mandates/delegated-shopping.valid.json",
+      "action": "actions/create-cart-shipping-over-cap.denied.json",
+      "expect": "denied",
+      "reason_codes": ["hard_constraint_violation", "shipping_above_budget"]
+    },
+    {
+      "id": "action.caps.within.allowed",
+      "category": "action",
+      "title": "Item, shipping and total all within their caps.",
+      "mandate": "mandates/delegated-shopping.valid.json",
+      "action": "actions/create-cart-within-caps.allowed.json",
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.disclosure.scoped_allow.allowed",
+      "category": "action",
+      "title": "An allow rule applies to its named recipient when its condition is active.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-hard-constraints-seller-123.json",
+      "context": {
+        "conditions": ["offer_open"]
+      },
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.disclosure.scoped_allow.other_recipient.denied",
+      "category": "action",
+      "title": "An allow rule scoped to seller_123 does not allow disclosure to seller_999.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-hard-constraints-seller-999.json",
+      "context": {
+        "conditions": ["offer_open"]
+      },
+      "expect": "denied",
+      "reason_codes": ["disclosure_denied"]
+    },
+    {
+      "id": "action.disclosure.scoped_allow.condition_missing.denied",
+      "category": "action",
+      "title": "An allow rule does not apply while its required condition is inactive.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-hard-constraints-seller-123.json",
+      "expect": "denied",
+      "reason_codes": ["disclosure_denied"]
+    },
+    {
+      "id": "action.disclosure.scoped_prohibit.other_recipient.allowed",
+      "category": "action",
+      "title": "A prohibit rule scoped to seller_999 does not block disclosure to seller_123.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-purpose-seller-123.json",
+      "expect": "allowed",
+      "reason_codes": []
+    },
+    {
+      "id": "action.disclosure.scoped_prohibit.named_recipient.denied",
+      "category": "action",
+      "title": "A prohibit rule scoped to seller_999 blocks disclosure to seller_999.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-purpose-seller-999.json",
+      "expect": "denied",
+      "reason_codes": ["disclosure_denied"]
+    },
+    {
+      "id": "action.disclosure.scoped_prohibit.no_counterparty.denied",
+      "category": "action",
+      "title": "A scoped prohibit rule applies when the action names no recipient.",
+      "mandate": "mandates/recurring-buyer.valid.json",
+      "action": "actions/disclose-purpose-no-counterparty.json",
+      "expect": "denied",
+      "reason_codes": ["disclosure_denied"]
     }
   ]
 }
